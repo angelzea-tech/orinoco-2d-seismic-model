@@ -74,12 +74,7 @@ def load_segy(filepath):
     twt_ms = np.arange(ns) * dt_ms
     return data, twt_ms, x_m
 
-import streamlit as st
-import numpy as np
-import pandas as pd
-import segyio
-import plotly.graph_objects as go
-
+#########################################
 st.set_page_config(page_title="Orinoco Belt 2D Seismic & AVO Model", layout="wide")
 st.title("Orinoco Heavy Oil Belt — 2D Forward Seismic & AVO Model (0–1,250 m TD)")
 st.markdown(

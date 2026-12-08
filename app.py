@@ -8,6 +8,71 @@ subprocess.Popen([sys.executable, "-m", "streamlit", "run", "app.py"])
 
 @author: Angel Zea
 """
+import struct
+import streamlit as st
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+
+st.set_page_config(
+    page_title="Orinoco Heavy Oil Belt — 2D Seismic & AVO Model",
+    page_icon="🛢️",
+    layout="wide",
+)
+
+def ibm_to_ieee(ibm_uint32):
+    """Convert 32-bit IBM floating-point SEG-Y samples to IEEE 754 float32."""
+    sign = (ibm_uint32 >> 31) & 0x01
+    exponent = (ibm_uint32 >> 24) & 0x7F
+    fraction = ibm_uint32 & 0x00FFFFFF
+    ieee = np.zeros(ibm_uint32.shape, dtype=np.float32)
+    mask = fraction != 0
+    ieee[mask] = (
+        ((-1.0) ** sign[mask])
+        * (fraction[mask].astype(np.float64) / (2**24))
+        * (16.0 ** (exponent[mask].astype(np.float64) - 64))
+    ).astype(np.float32)
+    return ieee
+
+@st.cache_data
+def load_segy(filepath):
+    """Pure-Python/NumPy SEG-Y Rev 1 reader (zero C-library dependencies)."""
+    with open(filepath, "rb") as f:
+        raw = f.read()
+
+    # Binary header (bytes 3200-3600, big-endian)
+    dt_us = struct.unpack(">H", raw[3216:3218])[0]
+    ns = struct.unpack(">H", raw[3220:3222])[0]
+    fmt = struct.unpack(">H", raw[3224:3226])[0]
+
+    trace_bytes = 240 + ns * 4
+    n_traces = (len(raw) - 3600) // trace_bytes
+
+    data = np.zeros((ns, n_traces), dtype=np.float32)
+    x_m = np.zeros(n_traces, dtype=np.float64)
+
+    for i in range(n_traces):
+        offset = 3600 + i * trace_bytes
+        # Read CDP_X (Bytes 181-184 -> 0-based offset 180:184) & SourceGroupScalar (70:72)
+        scalar = struct.unpack(">h", raw[offset + 70 : offset + 72])[0]
+        cdp_x = struct.unpack(">i", raw[offset + 180 : offset + 184])[0]
+        if scalar < 0:
+            x_m[i] = cdp_x / abs(scalar)
+        elif scalar > 0:
+            x_m[i] = cdp_x * scalar
+        else:
+            x_m[i] = cdp_x
+
+        trace_raw = raw[offset + 240 : offset + trace_bytes]
+        if fmt == 1:  # IBM 32-bit float
+            ibm_vals = np.frombuffer(trace_raw, dtype=">u4")
+            data[:, i] = ibm_to_ieee(ibm_vals)
+        else:         # IEEE 32-bit float (fmt == 5)
+            data[:, i] = np.frombuffer(trace_raw, dtype=">f4")
+
+    dt_ms = dt_us / 1000.0
+    twt_ms = np.arange(ns) * dt_ms
+    return data, twt_ms, x_m
 
 import streamlit as st
 import numpy as np

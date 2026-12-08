@@ -1,18 +1,10 @@
-# -*- coding: utf-8 -*-
-"""
-Created on Tue Dec  8 13:08:01 2026
-
-import subprocess, sys
-subprocess.check_call([sys.executable, "-m", "pip", "install", "streamlit", "plotly"])
-subprocess.Popen([sys.executable, "-m", "streamlit", "run", "app.py"])
-
-@author: Angel Zea
-"""
+import os
 import struct
 import streamlit as st
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 
 st.set_page_config(
     page_title="Orinoco Heavy Oil Belt — 2D Seismic & AVO Model",
@@ -20,6 +12,9 @@ st.set_page_config(
     layout="wide",
 )
 
+# ==========================================
+# PURE-PYTHON SEG-Y & LAS LOADERS (NO SEGYIO)
+# ==========================================
 def ibm_to_ieee(ibm_uint32):
     """Convert 32-bit IBM floating-point SEG-Y samples to IEEE 754 float32."""
     sign = (ibm_uint32 >> 31) & 0x01
@@ -36,11 +31,10 @@ def ibm_to_ieee(ibm_uint32):
 
 @st.cache_data
 def load_segy(filepath):
-    """Pure-Python/NumPy SEG-Y Rev 1 reader (zero C-library dependencies)."""
+    """Pure-Python/NumPy SEG-Y Rev 1 reader (reads CDP_X from Bytes 181-184)."""
     with open(filepath, "rb") as f:
         raw = f.read()
 
-    # Binary header (bytes 3200-3600, big-endian)
     dt_us = struct.unpack(">H", raw[3216:3218])[0]
     ns = struct.unpack(">H", raw[3220:3222])[0]
     fmt = struct.unpack(">H", raw[3224:3226])[0]
@@ -53,7 +47,6 @@ def load_segy(filepath):
 
     for i in range(n_traces):
         offset = 3600 + i * trace_bytes
-        # Read CDP_X (Bytes 181-184 -> 0-based offset 180:184) & SourceGroupScalar (70:72)
         scalar = struct.unpack(">h", raw[offset + 70 : offset + 72])[0]
         cdp_x = struct.unpack(">i", raw[offset + 180 : offset + 184])[0]
         if scalar < 0:
@@ -64,25 +57,48 @@ def load_segy(filepath):
             x_m[i] = cdp_x
 
         trace_raw = raw[offset + 240 : offset + trace_bytes]
-        if fmt == 1:  # IBM 32-bit float
+        if fmt == 1:
             ibm_vals = np.frombuffer(trace_raw, dtype=">u4")
             data[:, i] = ibm_to_ieee(ibm_vals)
-        else:         # IEEE 32-bit float (fmt == 5)
+        else:
             data[:, i] = np.frombuffer(trace_raw, dtype=">f4")
 
     dt_ms = dt_us / 1000.0
     twt_ms = np.arange(ns) * dt_ms
     return data, twt_ms, x_m
 
-#########################################
-st.set_page_config(page_title="Orinoco Belt 2D Seismic & AVO Model", layout="wide")
-st.title("Orinoco Heavy Oil Belt — 2D Forward Seismic & AVO Model (0–1,250 m TD)")
+@st.cache_data
+def load_las(filepath):
+    """Parse LAS 2.0 ASCII section into a clean Pandas DataFrame."""
+    curves = []
+    in_curve = False
+    data_lines = []
+    with open(filepath, "r") as f:
+        for line in f:
+            s = line.strip()
+            if not s or s.startswith("#"):
+                continue
+            if s.startswith("~"):
+                in_curve = s.upper().startswith("~C")
+                in_ascii = s.upper().startswith("~A")
+                continue
+            if in_curve:
+                mnemonic = s.split(".")[0].strip()
+                curves.append(mnemonic)
+            elif "in_ascii" in locals() and in_ascii:
+                data_lines.append([float(v) for v in s.split()])
+    return pd.DataFrame(data_lines, columns=curves)
+
+# ==========================================
+# HEADER & SIDEBAR CONTROLS
+# ==========================================
+st.title("Orinoco Heavy Oil Belt — 2D Seismic, Rock Physics & AVO Model")
 st.markdown(
-    "Interactive 2D synthetic section of the **Oficina Formation** showing fluvial-estuarine channel belts, "
-    "gravity-segregated top-water over extra-heavy oil, clay-plug barriers, and calibration wells."
+    "Interactive **0 m to 1,250 m TD** forward model of the Miocene **Oficina Formation** (*Faja Petrolífera del Orinoco*): "
+    "fluvial-estuarine channel belts, gravity-segregated **top-water over extra-heavy oil**, abandoned clay-plug barriers, "
+    "lignite seams, and Guayana Shield basement."
 )
 
-# Sidebar controls
 datasets = {
     "Full-Stack Synthetic Seismic (42 Hz)": ("orinoco_0_to_TD_seismic.sgy", "RdBu_r", "Amplitude"),
     "AVO Gradient (B) — Fluid & Shear Contrast": ("orinoco_AVO_Gradient_B.sgy", "RdBu_r", "Gradient (B)"),
@@ -91,59 +107,136 @@ datasets = {
     "Starting Density Model (Rho0, g/cc)": ("orinoco_start_density.sgy", "Viridis", "Rho0 (g/cc)"),
 }
 
+st.sidebar.header("Display & Interpretation Controls")
 choice = st.sidebar.selectbox("Select 2D Volume:", list(datasets.keys()))
-gain = st.sidebar.slider("Display Color Gain (Clip Percentile):", 85, 100, 98)
+gain = st.sidebar.slider("Color Clip Percentile:", 85, 100, 98)
+zoom_reservoir = st.sidebar.checkbox("Zoom into Oficina Reservoir (520–850 ms)", value=False)
 show_wells = st.sidebar.checkbox("Overlay Calibration Wells (Well-A & Well-B)", value=True)
+show_hz_well = st.sidebar.checkbox("Show Proposed Horizontal Drainhole", value=True)
 
-sgy_file, cmap, colorbar_label = datasets[choice]
+tab1, tab2, tab3 = st.tabs([
+    "1. 2D Seismic, AVO & Velocity Viewer",
+    "2. Calibration Well Logs (LAS 2.0)",
+    "3. Model Equations & Download Center"
+])
 
-# Load SEG-Y data & coordinates directly from trace headers
-with segyio.open(sgy_file, "r", ignore_geometry=True) as f:
-    data = segyio.tools.collect(f.trace[:]).T  # Shape: (nt, nx)
-    twt_ms = f.samples
-    x_m = np.array([f.header[i][segyio.TraceField.CDP_X] for i in range(f.tracecount)])
+# ==========================================
+# TAB 1: 2D SEISMIC / AVO / VELOCITY VIEWER
+# ==========================================
+with tab1:
+    sgy_file, cmap, colorbar_label = datasets[choice]
+    data, twt_ms, x_m = load_segy(sgy_file)
 
-# Set symmetric color limits for seismic/AVO vs sequential limits for Vp/Rho
-if "Velocity" in choice or "Density" in choice:
-    zmin, zmax = float(np.min(data)), float(np.max(data))
-else:
-    vmax = float(np.percentile(np.abs(data), gain))
-    zmin, zmax = -vmax, vmax
+    if "Velocity" in choice or "Density" in choice:
+        zmin, zmax = float(np.min(data)), float(np.max(data))
+    else:
+        vmax = float(np.percentile(np.abs(data), gain))
+        zmin, zmax = -vmax, vmax
 
-fig = go.Figure(
-    data=go.Heatmap(
-        z=data,
-        x=x_m,
-        y=twt_ms,
-        colorscale=cmap,
-        zmin=zmin,
-        zmax=zmax,
-        colorbar=dict(title=colorbar_label),
-        hovertemplate="Distance X: %{x} m<br>TWT: %{y} ms<br>Value: %{z:.4f}<extra></extra>",
+    fig = go.Figure(
+        data=go.Heatmap(
+            z=data,
+            x=x_m,
+            y=twt_ms,
+            colorscale=cmap,
+            zmin=zmin,
+            zmax=zmax,
+            colorbar=dict(title=colorbar_label),
+            hovertemplate="Distance X: %{x:.0f} m<br>TWT: %{y:.0f} ms<br>Value: %{z:.4f}<extra></extra>",
+        )
     )
-)
 
-if show_wells:
-    fig.add_vline(x=1500, line_dash="dash", line_color="cyan", line_width=2,
-                  annotation_text="Well_A_Target (1500 m)", annotation_position="top left")
-    fig.add_vline(x=2600, line_dash="dash", line_color="lime", line_width=2,
-                  annotation_text="Well_B_ClayPlug (2600 m)", annotation_position="top right")
+    if show_wells:
+        fig.add_vline(
+            x=1500, line_dash="dash", line_color="cyan", line_width=2,
+            annotation_text="Well_A_Target (1500 m)", annotation_position="top left"
+        )
+        fig.add_vline(
+            x=2600, line_dash="dash", line_color="lime", line_width=2,
+            annotation_text="Well_B_ClayPlug (2600 m)", annotation_position="top right"
+        )
 
-fig.update_yaxes(autorange="reversed", title="Two-Way Traveltime (ms)")
-fig.update_xaxes(title="Lateral Distance X (m)")
-fig.update_layout(height=620, margin=dict(l=20, r=20, t=40, b=20))
+    if show_hz_well:
+        fig.add_trace(
+            go.Scatter(
+                x=[850, 1200, 2100],
+                y=[560, 622, 638],
+                mode="lines+markers",
+                line=dict(color="gold", width=4),
+                marker=dict(size=7, color="black"),
+                name="Proposed Horizontal Well (Lower Heavy-Oil Pay)",
+            )
+        )
 
-st.plotly_chart(fig, use_container_width=True)
+    y_range = [850, 520] if zoom_reservoir else [float(twt_ms[-1]), 0.0]
+    fig.update_yaxes(range=y_range, title="Two-Way Traveltime (ms)")
+    fig.update_xaxes(title="Lateral Distance X (m)")
+    fig.update_layout(height=620, margin=dict(l=20, r=20, t=40, b=20), legend=dict(orientation="h", y=1.06))
+    st.plotly_chart(fig, use_container_width=True)
 
-# Download buttons for raw SEG-Y & LAS files
-st.subheader("Download Raw Model Files (OpendTect / Petrel Ready)")
-col1, col2, col3 = st.columns(3)
-with col1:
-    with open(sgy_file, "rb") as f:
-        st.download_button(f"Download {sgy_file}", f, file_name=sgy_file)
-with col2:
-    with open("Well_A_Target.las", "rb") as f:
-        st.download_button("Download Well_A_Target.las", f, file_name="Well_A_Target.las")
-with col3:
-    with open("Well_B_ClayPlug.las", "rb") as f:
-        st.download_button("Download Well_B_ClayPlug.las", f, file_name="Well_B_ClayPlug.las")
+# ==========================================
+# TAB 2: CALIBRATION WELL LOGS (LAS 2.0)
+# ==========================================
+with tab2:
+    well_choice = st.radio(
+        "Select Calibration Well:",
+        ["Well_A_Target.las (X = 1,500 m — Connected Heavy-Oil Fairway)",
+         "Well_B_ClayPlug.las (X = 2,600 m — Abandoned Clay-Plug Barrier)"],
+        horizontal=True,
+    )
+    las_file = "Well_A_Target.las" if "Well_A" in well_choice else "Well_B_ClayPlug.las"
+    df_w = load_las(las_file)
+
+    zoom_well = st.checkbox("Zoom into Oficina Channel Interval (620–860 m)", value=True)
+    if zoom_well:
+        df_plot = df_w[(df_w["DEPT"] >= 620) & (df_w["DEPT"] <= 860)]
+    else:
+        df_plot = df_w
+
+    fig_w = make_subplots(
+        rows=1, cols=4, shared_yaxes=True,
+        subplot_titles=("Gamma Ray (API)", "Bulk Density (g/cc)", "Vp & Vs (m/s)", "Water Saturation Sw (v/v)"),
+        horizontal_spacing=0.05
+    )
+
+    fig_w.add_trace(go.Scatter(x=df_plot["GR"], y=df_plot["DEPT"], line=dict(color="green", width=1.5), name="GR"), row=1, col=1)
+    fig_w.add_trace(go.Scatter(x=df_plot["RHOB"], y=df_plot["DEPT"], line=dict(color="darkred", width=1.5), name="RHOB"), row=1, col=2)
+    fig_w.add_trace(go.Scatter(x=df_plot["VP"], y=df_plot["DEPT"], line=dict(color="blue", width=1.5), name="Vp"), row=1, col=3)
+    fig_w.add_trace(go.Scatter(x=df_plot["VS"], y=df_plot["DEPT"], line=dict(color="orange", width=1.5), name="Vs"), row=1, col=3)
+    fig_w.add_trace(go.Scatter(x=df_plot["SW"], y=df_plot["DEPT"], line=dict(color="dodgerblue", width=2), name="Sw"), row=1, col=4)
+
+    fig_w.update_yaxes(autorange="reversed", title="Measured Depth (m)", row=1, col=1)
+    fig_w.update_xaxes(range=[0, 140], row=1, col=1)
+    fig_w.update_xaxes(range=[1.3, 2.8], row=1, col=2)
+    fig_w.update_xaxes(range=[0, 1.05], row=1, col=4)
+    fig_w.update_layout(height=620, margin=dict(l=20, r=20, t=40, b=20))
+    st.plotly_chart(fig_w, use_container_width=True)
+
+# ==========================================
+# TAB 3: MODEL EQUATIONS & DOWNLOAD CENTER
+# ==========================================
+with tab3:
+    st.subheader("SEG-Y Rev 1 Header Map & Rock Physics Summary")
+    st.markdown("""
+    * **Grid Dimensions:** 500 traces (`X = 0` to `4,990 m`, step `10 m`), `Y = 1,000 m`, Depth `0` to `1,250 m TD`, TWT `0` to `1,150 ms` (`dt = 1 ms`).
+    * **SEG-Y Coordinates:** Stored in direct unscaled meters (`Scalar = 1` at Bytes 71–72) at **`CDP_X` (Bytes 181–184)** and **`CDP_Y` (Bytes 185–188)**.
+    * **Density Inversion Physics:** Extra-heavy oil (`~1.016 g/cc`, ~7.8° API) sits below fresh formation water (`~1.002 g/cc`), stiffening the sand frame (`Vp ≈ 2,720 m/s`, `Vs = 0.835 Vp - 0.820 km/s`).
+    """)
+
+    st.subheader("Download Raw SEG-Y & LAS 2.0 Files (OpendTect / Petrel Ready)")
+    all_files = [
+        "orinoco_0_to_TD_seismic.sgy",
+        "orinoco_AVO_Intercept_A.sgy",
+        "orinoco_AVO_Gradient_B.sgy",
+        "orinoco_start_velocity.sgy",
+        "orinoco_start_density.sgy",
+        "Well_A_Target.las",
+        "Well_B_ClayPlug.las",
+    ]
+    cols = st.columns(4)
+    for idx, fname in enumerate(all_files):
+        if os.path.exists(fname):
+            with cols[idx % 4]:
+                with open(fname, "rb") as f:
+                    st.download_button(f"⬇️ {fname}", f, file_name=fname, key=fname)
+

@@ -155,18 +155,42 @@ with tab1:
             x=2600, line_dash="dash", line_color="lime", line_width=2,
             annotation_text="Well_B_ClayPlug (2600 m)", annotation_position="top right"
         )
-
     if show_hz_well:
+        # Calibrate exact TVD & TWT directly from Well_A_Target.las
+        df_well_a = load_las("Well_A_Target.las")
+        # Locate the clean heavy-oil pay zone (SW < 0.25) inside the Upper Oficina channel (710-790 m)
+        pay_zone = df_well_a[(df_well_a["DEPT"] >= 710) & (df_well_a["DEPT"] <= 790) & (df_well_a["SW"] < 0.25)]
+        target_tvd_well_a = float(pay_zone["DEPT"].median())
+        target_twt_well_a = float(pay_zone["TWT"].median())
+
+        # Follow regional structural dip (~0.018 ms/m along X) from Heel (1200m) through Well-A (1500m) to Toe (2100m)
+        x_traj = np.array([850.0, 1200.0, 1500.0, 2100.0])
+        twt_heel = target_twt_well_a - 0.018 * (1500.0 - 1200.0)
+        twt_toe  = target_twt_well_a + 0.018 * (2100.0 - 1500.0)
+        twt_traj = np.array([twt_heel - 55.0, twt_heel, target_twt_well_a, twt_toe])
+
         fig.add_trace(
             go.Scatter(
-                x=[850, 1200, 2100],
-                y=[560, 622, 638],
+                x=x_traj,
+                y=twt_traj,
                 mode="lines+markers",
                 line=dict(color="gold", width=4),
-                marker=dict(size=7, color="black"),
-                name="Proposed Horizontal Well (Lower Heavy-Oil Pay)",
+                marker=dict(size=8, color="black", line=dict(color="gold", width=2)),
+                name=f"Calibrated Horizontal Drainhole (Well-A Pay: {target_tvd_well_a:.1f} m / {target_twt_well_a:.1f} ms)",
             )
         )
+
+   # if show_hz_well:
+   #     fig.add_trace(
+   #         go.Scatter(
+   #            x=[850, 1200, 2100],
+   #             y=[560, 622, 638],
+   #             mode="lines+markers",
+   #             line=dict(color="gold", width=4),
+   #             marker=dict(size=7, color="black"),
+   #             name="Proposed Horizontal Well (Lower Heavy-Oil Pay)",
+   #         )
+   #    )
 
     y_range = [850, 520] if zoom_reservoir else [float(twt_ms[-1]), 0.0]
     fig.update_yaxes(range=y_range, title="Two-Way Traveltime (ms)")

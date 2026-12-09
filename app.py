@@ -255,7 +255,7 @@ with tab3:
         "orinoco_AVO_Gradient_B.sgy",
         "orinoco_start_velocity.sgy",
         "orinoco_start_density.sgy",
-        "orinoco_start_vsvelcity.sgy",
+        "orinoco_start_vsvelocity.sgy",
         "Well_A_Target.las",
         "Well_B_ClayPlug.las",
     ]

@@ -104,7 +104,7 @@ datasets = {
     "AVO Gradient (B) — Fluid & Shear Contrast": ("orinoco_AVO_Gradient_B.sgy", "RdBu_r", "Gradient (B)"),
     "AVO Intercept (A) — Normal Reflectivity": ("orinoco_AVO_Intercept_A.sgy", "RdBu_r", "Intercept (A)"),
     "Starting Velocity Model (Vp0, m/s)": ("orinoco_start_velocity.sgy", "Jet", "Vp0 (m/s)"),
-    "Stating Shear Velocity (Vs0, m/s)": ("orinoco_start_vsvelocity.sgy, "Jet", "Vs0 (m/s)"),
+    "Starting Shear Velocity (Vs0, m/s)": ("orinoco_start_vsvelocity.sgy", "Viridis_r", "Vs0 (m/s)"),
     "Starting Density Model (Rho0, g/cc)": ("orinoco_start_density.sgy", "Viridis", "Rho0 (g/cc)"),
 }
 

@@ -126,8 +126,8 @@ show_hz_well = st.sidebar.checkbox("Show Proposed Horizontal Drainhole", value=T
 tab1, tab2, tab3, tab4 = st.tabs([
     "1. 2D Seismic, AVO & Velocity Viewer",
     "2. Calibration Well Logs (LAS 2.0)",
-    "3. Model Equations & Download Center"
-    "4. AVO Modelling "
+    "3. Model Equations & Download Center",
+    "4. AVO Modelling"
 ])
 
 # ==========================================

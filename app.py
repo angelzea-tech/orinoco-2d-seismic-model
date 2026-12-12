@@ -276,462 +276,315 @@ with tab3:
 # ==========================================
 # TAB 4: AVO MODELLING
 # ==========================================
-with tab4:
-    # ==========================================
-# STREAMLIT SESSION STATE INITIALIZATION
-# ==========================================
+with tab4: 
 
-if "reference_model" not in st.session_state:
-    st.session_state["reference_model"] = None
-
-st.set_page_config(
-    page_title="GeoAVO - Quantitative Interpretation",
-    layout="wide"
-)
-
-st.title("GeoAVO – Quantitative Interpretation")
-st.subheader("AVO Modeling: Shuey versus Exact Zoeppritz")
+    st.title("GeoAVO – Quantitative Interpretation")
+    st.subheader("AVO Modeling: Shuey versus Exact Zoeppritz")
 
 # --------------------------------------------------
 # 1. INPUT ELASTIC PARAMETERS
 # --------------------------------------------------
 
-st.sidebar.header("Upper Layer")
+    st.sidebar.header("Upper Layer")
 
-vp1 = st.sidebar.number_input(
-    "Vp1 (m/s)", 2000, 5000, 3000
-)
+    vp1 = st.sidebar.number_input(
+        "Vp1 (m/s)", 2000, 5000, 3000
+    )
 
-vs1 = st.sidebar.number_input(
-    "Vs1 (m/s)", 500, 3000, 1500
-)
+    vs1 = st.sidebar.number_input(
+        "Vs1 (m/s)", 500, 3000, 1500
+    )
 
-rho1 = st.sidebar.number_input(
-    "Density1 (g/cc)", 1.8, 3.0, 2.3
-)
+    rho1 = st.sidebar.number_input(
+        "Density1 (g/cc)", 1.8, 3.0, 2.3
+    )
 
-st.sidebar.header("Lower Layer")
+    st.sidebar.header("Lower Layer")
 
-vp2 = st.sidebar.number_input(
-    "Vp2 (m/s)", 2000, 5000, 3500
-)
+    vp2 = st.sidebar.number_input(
+        "Vp2 (m/s)", 2000, 5000, 3500
+    )
 
-vs2 = st.sidebar.number_input(
-    "Vs2 (m/s)", 500, 3000, 1800
-)
+    vs2 = st.sidebar.number_input(
+        "Vs2 (m/s)", 500, 3000, 1800
+    )
 
-rho2 = st.sidebar.number_input(
-    "Density2 (g/cc)", 1.8, 3.0, 2.4
-)
+    rho2 = st.sidebar.number_input(
+        "Density2 (g/cc)", 1.8, 3.0, 2.4
+    )
 
-max_angle = st.sidebar.slider(
-    "Maximum incidence angle",
-    10, 60, 40
-)
+    max_angle = st.sidebar.slider(
+        "Maximum incidence angle",
+        10, 60, 40
+    )
 
 # --------------------------------------------------
 # 2. SHUEY COEFFICIENTS
 # --------------------------------------------------
 
-vp_avg = (vp1 + vp2) / 2
-vs_avg = (vs1 + vs2) / 2
-rho_avg = (rho1 + rho2) / 2
+    vp_avg = (vp1 + vp2) / 2
+    vs_avg = (vs1 + vs2) / 2
+    rho_avg = (rho1 + rho2) / 2
 
-dvp = (vp2 - vp1) / vp_avg
-dvs = (vs2 - vs1) / vs_avg
-drho = (rho2 - rho1) / rho_avg
+    dvp = (vp2 - vp1) / vp_avg
+    dvs = (vs2 - vs1) / vs_avg
+    drho = (rho2 - rho1) / rho_avg
 
-A = 0.5 * (dvp + drho)
+    A = 0.5 * (dvp + drho)
 
-B = (
-    0.5 * dvp
-    - 2 * (vs_avg / vp_avg)**2
-    * (2 * dvs + drho)
-)
-
-C = 0.5 * dvp
-
-# --------------------------------------------------
-# 3. EXACT ZOEPPRITZ PP REFLECTION
-# --------------------------------------------------
-
-def zoeppritz_pp(theta_deg, vp1, vs1, rho1,
-                 vp2, vs2, rho2):
-
-    theta = np.radians(theta_deg)
-
-    # Ray parameter
-    p = np.sin(theta) / vp1
-
-    # Vertical slownesses
-    q1p = np.sqrt((1 / vp1**2 - p**2) + 0j)
-    q1s = np.sqrt((1 / vs1**2 - p**2) + 0j)
-
-    q2p = np.sqrt((1 / vp2**2 - p**2) + 0j)
-    q2s = np.sqrt((1 / vs2**2 - p**2) + 0j)
-
-    def wave_column(vp, vs, rho, q, wave, direction):
-
-        mu = rho * vs**2
-        lam = rho * vp**2 - 2 * mu
-
-        if wave == "P":
-
-            ux = p
-            uz = direction * q
-
-            sxz = -2 * mu * p * direction * q
-
-            szz = -lam / vp**2 - 2 * mu * q**2
-
-        else:
-
-            ux = -direction * q
-            uz = p
-
-            sxz = mu * (q**2 - p**2)
-
-            szz = -2 * mu * direction * p * q
-
-        return np.array([
-            ux,
-            uz,
-            sxz,
-            szz
-        ], dtype=complex)
-
-    # Incident P wave
-    incident = wave_column(
-        vp1, vs1, rho1, q1p, "P", 1
+    B = (
+        0.5 * dvp
+        - 2 * (vs_avg / vp_avg)**2
+        * (2 * dvs + drho)
     )
 
-    # Reflected waves
-    reflected_p = wave_column(
-        vp1, vs1, rho1, q1p, "P", -1
-    )
-
-    reflected_sv = wave_column(
-        vp1, vs1, rho1, q1s, "SV", -1
-    )
-
-    # Transmitted waves
-    transmitted_p = wave_column(
-        vp2, vs2, rho2, q2p, "P", 1
-    )
-
-    transmitted_sv = wave_column(
-        vp2, vs2, rho2, q2s, "SV", 1
-    )
-
-    # Boundary conditions:
-    # Continuity of displacement and stress
-
-    matrix = np.column_stack([
-        reflected_p,
-        reflected_sv,
-        -transmitted_p,
-        -transmitted_sv
-    ])
-
-    solution = np.linalg.solve(matrix, -incident)
-
-    # First coefficient is reflected PP amplitude
-    return solution[0]
+    C = 0.5 * dvp
 
 
 # --------------------------------------------------
 # 4. CALCULATE REFLECTION COEFFICIENTS
 # --------------------------------------------------
 
-angles = np.linspace(0, max_angle, 150)
+    angles = np.linspace(0, max_angle, 150)
 
-theta = np.radians(angles)
+    theta = np.radians(angles)
 
-# Shuey 2-Term
-R2 = A + B * np.sin(theta)**2
+    # Shuey 2-Term
+    R2 = A + B * np.sin(theta)**2
 
-# Shuey 3-Term
-R3 = (
-    A
-    + B * np.sin(theta)**2
-    + C * (np.tan(theta)**2 - np.sin(theta)**2)
-)
-
-# Exact Zoeppritz
-R_zoeppritz = np.array([
-    zoeppritz_pp(
-        angle,
-        vp1, vs1, rho1,
-        vp2, vs2, rho2
+    # Shuey 3-Term
+    R3 = (
+        A
+        + B * np.sin(theta)**2
+        + C * (np.tan(theta)**2 - np.sin(theta)**2)
     )
-    for angle in angles
-])
-
-# Keep the full complex Zoeppritz result for physics/diagnostics,
-# but use its real component in the reflectivity-amplitude plot.
-R_zoeppritz_real = np.asarray(R_zoeppritz).real.astype(float)
-R_zoeppritz_imag = np.asarray(R_zoeppritz).imag.astype(float)
 
 # --------------------------------------------------
 # 5. DISPLAY RESULTS
 # --------------------------------------------------
 
-st.markdown("### Shuey Coefficients")
+    st.markdown("### Shuey Coefficients")
 
-col1, col2, col3 = st.columns(3)
+    col1, col2, col3 = st.columns(3)
 
-col1.metric("Intercept (A)", f"{A:.4f}")
-col2.metric("Gradient (B)", f"{B:.4f}")
-col3.metric("Curvature (C)", f"{C:.4f}")
+    col1.metric("Intercept (A)", f"{A:.4f}")
+    col2.metric("Gradient (B)", f"{B:.4f}")
+    col3.metric("Curvature (C)", f"{C:.4f}")
 
 # --------------------------------------------------
 # 6. COMPARE THREE FORMULATIONS
 # --------------------------------------------------
 # Initialize reference curves
-if "reference_curves" not in st.session_state:
-    st.session_state["reference_curves"] = None
+    if "reference_curves" not in st.session_state:
+        st.session_state["reference_curves"] = None
 
 # Save current curves as reference
-if st.button("Save Current Curves as Reference"):
+    if st.button("Save Current Curves as Reference"):
 
-    st.session_state["reference_curves"] = {
-        "R2": R2.copy(),
-        "R3": R3.copy(),
-        "Rzoep": R_zoeppritz_real.copy(),
-        "angles": angles.copy()
-    }
+        st.session_state["reference_curves"] = {
+            "R2": R2.copy(),
+            "R3": R3.copy(),
+            #"Rzoep": R_zoeppritz_real.copy(),
+            "angles": angles.copy()
+        }
 
-    st.success("Reference curves saved!")
-st.markdown("### PP Reflection Coefficient Comparison")
+        st.success("Reference curves saved!")
+    st.markdown("### PP Reflection Coefficient Comparison")
 
 # ==========================================
 # REFLECTIVITY VS ANGLE
 # ==========================================
 
-fig = go.Figure()
+    fig = go.Figure()
 
-# Reference curves
-if st.session_state["reference_curves"] is not None:
+    # Reference curves
+    if st.session_state["reference_curves"] is not None:
 
-    ref = st.session_state["reference_curves"]
+        ref = st.session_state["reference_curves"]
 
+        fig.add_trace(go.Scatter(
+            x=ref["angles"],
+            y=np.asarray(ref["R2"]).real.astype(float),
+            mode="lines",
+            name="Reference - Shuey 2-term",
+            line=dict(dash="dash")
+        ))
+
+        fig.add_trace(go.Scatter(
+            x=ref["angles"],
+            y=np.asarray(ref["R3"]).real.astype(float),
+            mode="lines",
+            name="Reference - Shuey 3-term",
+            line=dict(dash="dash")
+        ))
+
+
+    # Current curves
     fig.add_trace(go.Scatter(
-        x=ref["angles"],
-        y=np.asarray(ref["R2"]).real.astype(float),
+        x=angles,
+        y=R2,
         mode="lines",
-        name="Reference - Shuey 2-term",
-        line=dict(dash="dash")
+        name="Current - Shuey 2-term"
     ))
 
     fig.add_trace(go.Scatter(
-        x=ref["angles"],
-        y=np.asarray(ref["R3"]).real.astype(float),
+        x=angles,
+        y=R3,
         mode="lines",
-        name="Reference - Shuey 3-term",
-        line=dict(dash="dash")
+        name="Current - Shuey 3-term"
     ))
 
-    fig.add_trace(go.Scatter(
-        x=ref["angles"],
-        y=np.asarray(ref["Rzoep"]).real.astype(float),
-        mode="lines",
-        name="Reference - Zoeppritz",
-        line=dict(dash="dash")
-    ))
 
-# Current curves
-fig.add_trace(go.Scatter(
-    x=angles,
-    y=R2,
-    mode="lines",
-    name="Current - Shuey 2-term"
-))
+    fig.update_layout(
+        title="Reflectivity versus Angle",
+        xaxis_title="Incident Angle (degrees)",
+        yaxis_title="Reflection Coefficient (Rpp)",
+        template="plotly_white",
+        height=550,
+        hovermode="x unified"
+    )
 
-fig.add_trace(go.Scatter(
-    x=angles,
-    y=R3,
-    mode="lines",
-    name="Current - Shuey 3-term"
-))
-
-fig.add_trace(go.Scatter(
-    x=angles,
-    y=R_zoeppritz_real,
-    mode="lines",
-    name="Current - Zoeppritz"
-))
-
-fig.update_layout(
-    title="Reflectivity versus Angle",
-    xaxis_title="Incident Angle (degrees)",
-    yaxis_title="Reflection Coefficient (Rpp)",
-    template="plotly_white",
-    height=550,
-    hovermode="x unified"
-)
-
-st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, use_container_width=True)
 
 
-#------------------------------------------------
-# 7. ZOEPPRITZ IMAGINARY COMPONENT
-# --------------------------------------------------
-
-fig2 = go.Figure()
-
-fig2.add_trace(go.Scatter(
-    x=angles,
-    y=R_zoeppritz_imag,
-    mode="lines",
-    name="Zoeppritz Imaginary Component"
-))
-
-fig2.update_layout(
-    title="Zoeppritz PP Imaginary Component",
-    xaxis_title="Incidence Angle (degrees)",
-    yaxis_title="Imaginary Reflectivity",
-    template="plotly_white"
-)
-
-st.plotly_chart(fig2, use_container_width=True)
 
 # --------------------------------------------------
 # 8. AVO CROSSPLOT - EXPLICIT ZERO AXES
 # -------------------------------------------------
 
-st.markdown("### AVO Intercept versus Gradient")
+    st.markdown("### AVO Intercept versus Gradient")
 
-fig3 = go.Figure()
+    fig3 = go.Figure()
 
-# Reference model
-if st.session_state["reference_model"] is not None:
+    # Reference model
+    if st.session_state["reference_model"] is not None:
 
-    ref = st.session_state["reference_model"]
+        ref = st.session_state["reference_model"]
 
-    fig3.add_trace(go.Scatter(
-        x=[ref["A"]],
-        y=[ref["B"]],
-        mode="markers+text",
-        name="Reference Model",
-        text=["Reference"],
-        textposition="top center",
-        marker=dict(size=14, symbol="diamond")
-    ))
+        fig3.add_trace(go.Scatter(
+            x=[ref["A"]],
+            y=[ref["B"]],
+            mode="markers+text",
+            name="Reference Model",
+            text=["Reference"],
+            textposition="top center",
+            marker=dict(size=14, symbol="diamond")
+            ))
 
 # Current model
-fig3.add_trace(go.Scatter(
-    x=[A],
-    y=[B],
-    mode="markers+text",
-    name="Current Model",
-    text=["Current"],
-    textposition="top center",
-    marker=dict(size=14)
-))
+    fig3.add_trace(go.Scatter(
+        x=[A],
+        y=[B],
+        mode="markers+text",
+        name="Current Model",
+        text=["Current"],
+        textposition="top center",
+        marker=dict(size=14)
+    ))
 
 # Symmetrical limits around zero
-all_A = [A]
-all_B = [B]
+    all_A = [A]
+    all_B = [B]
 
-if st.session_state["reference_model"] is not None:
-    all_A.append(ref["A"])
-    all_B.append(ref["B"])
+    if st.session_state["reference_model"] is not None:
+        all_A.append(ref["A"])
+        all_B.append(ref["B"])
 
-xmax = max(0.02, max(abs(v) for v in all_A) * 1.3)
-ymax = max(0.02, max(abs(v) for v in all_B) * 1.3)
+    xmax = max(0.02, max(abs(v) for v in all_A) * 1.3)
+    ymax = max(0.02, max(abs(v) for v in all_B) * 1.3)
 
-# Explicit horizontal and vertical axes
-fig3.add_shape(
-    type="line",
-    x0=-xmax,
-    x1=xmax,
-    y0=0,
-    y1=0,
-    line=dict(color="black", width=3),
-    layer="above"
-)
-
-fig3.add_shape(
-    type="line",
-    x0=0,
-    x1=0,
-    y0=-ymax,
-    y1=ymax,
-    line=dict(color="black", width=3),
-    layer="above"
-)
-
-# Origin marker
-fig3.add_trace(go.Scatter(
-    x=[0],
-    y=[0],
-    mode="markers+text",
-    name="Origin (0,0)",
-    text=["(0,0)"],
-    textposition="bottom right",
-    marker=dict(
-        size=10,
-        symbol="circle-open",
-        line=dict(color="black", width=2)
+    # Explicit horizontal and vertical axes
+    fig3.add_shape(
+        type="line",
+        x0=-xmax,
+        x1=xmax,
+        y0=0,
+        y1=0,
+        line=dict(color="black", width=3),
+        layer="above"
     )
-))
 
-fig3.update_layout(
-    title="AVO Intercept versus Gradient",
+    fig3.add_shape(
+        type="line",
+        x0=0,
+        x1=0,
+        y0=-ymax,
+        y1=ymax,
+        line=dict(color="black", width=3),
+        layer="above"
+    )
 
-    xaxis=dict(
-        title="Intercept (A)",
-        range=[-xmax, xmax],
-        showgrid=True,
-        zeroline=False,
-        showline=True
-    ),
+    # Origin marker
+    fig3.add_trace(go.Scatter(
+        x=[0],
+        y=[0],
+        mode="markers+text",
+        name="Origin (0,0)",
+        text=["(0,0)"],
+        textposition="bottom right",
+        marker=dict(
+            size=10,
+            symbol="circle-open",
+            line=dict(color="black", width=2)
+        )
+    ))
 
-    yaxis=dict(
-        title="Gradient (B)",
-        range=[-ymax, ymax],
-        showgrid=True,
-        zeroline=False,
-        showline=True
-    ),
+    fig3.update_layout(
+        title="AVO Intercept versus Gradient",
 
-    template="plotly_white",
-    height=600,
-    hovermode="closest"
-)
+        xaxis=dict(
+            title="Intercept (A)",
+            range=[-xmax, xmax],
+            showgrid=True,
+            zeroline=False,
+            showline=True
+        ),
 
-st.plotly_chart(fig3, use_container_width=True)
+        yaxis=dict(
+            title="Gradient (B)",
+            range=[-ymax, ymax],
+            showgrid=True,
+            zeroline=False,
+            showline=True
+        ),
+
+        template="plotly_white",
+        height=600,
+        hovermode="closest"
+    )
+
+    st.plotly_chart(fig3, use_container_width=True)
 
 
-st.markdown("### AVO Intercept versus Gradient")
+    st.markdown("### AVO Intercept versus Gradient")
 
 
 # --------------------------------------------------
 # 9. COEFFICIENT DIFFERENCES
 # --------------------------------------------------
 
-if st.session_state["reference_model"] is not None:
+    if st.session_state["reference_model"] is not None:
 
-    ref = st.session_state["reference_model"]
+        ref = st.session_state["reference_model"]
 
-    st.markdown("### Coefficient Differences")
+        st.markdown("### Coefficient Differences")
 
-    col1, col2, col3 = st.columns(3)
+        col1, col2, col3 = st.columns(3)
 
-    col1.metric(
-        "Delta Intercept",
-        f"{A-ref['A']:.4f}"
-    )
+        col1.metric(
+            "Delta Intercept",
+            f"{A-ref['A']:.4f}"
+        )
 
-    col2.metric(
-        "Delta Gradient",
-        f"{B-ref['B']:.4f}"
-    )
+        col2.metric(
+            "Delta Gradient",
+            f"{B-ref['B']:.4f}"
+        )
 
-    col3.metric(
-        "Delta Curvature",
-        f"{C-ref['C']:.4f}"
-    )
+        col3.metric(
+            "Delta Curvature",
+            f"{C-ref['C']:.4f}"
+        )
 
 
     

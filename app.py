@@ -103,8 +103,10 @@ datasets = {
     "Full-Stack Synthetic Seismic (42 Hz)": ("orinoco_0_to_TD_seismic.sgy", "RdBu_r", "Amplitude"),
     "AVO Gradient (B) — Fluid & Shear Contrast": ("orinoco_AVO_Gradient_B.sgy", "RdBu_r", "Gradient (B)"),
     "AVO Intercept (A) — Normal Reflectivity": ("orinoco_AVO_Intercept_A.sgy", "RdBu_r", "Intercept (A)"),
-    "AVO A+B Scale Poisson's Ratio": ("orinoco_AVO_AplusB.sgy", "RdBu_r", "Scale Poisson Ratio (A+B)"),
-    "Spectral Decomposition ": ("Orinoco_SpecDecon_22Hz.sgy", "Jet", "Spectral Decomposition (22 Hz)"),
+    "AVO Scale Poisson's Ratio (aA+bB)": ("orinoco_AVO_AplusB.sgy", "RdBu_r", "Scale Poisson Ratio (A+B)"),
+    "Spectral Decomposition (10 Hz)": ("Orinoco_SpecDecon_10Hz.sgy", "Jet", "Spectral Decomposition (10 Hz)")
+    "Spectral Decomposition (22 Hz)": ("Orinoco_SpecDecon_22Hz.sgy", "Jet", "Spectral Decomposition (22 Hz)"),
+    "Spectral Decomposition (70 Hz)": ("Orinoco_SpecDecon_70Hz.sgy", "Jet", "Spectral Decomposition (70 Hz)")
     "LFM Velocity Model (Vp0, m/s)": ("orinoco_start_velocity.sgy", "Jet", "Vp0 (m/s)"),
     "LFM Shear Velocity (Vs0, m/s)": ("orinoco_start_vsvelocity.sgy", "Viridis_r", "Vs0 (m/s)"),
     "LFM Density Model (Rho0, g/cc)": ("orinoco_start_density.sgy", "Viridis", "Rho0 (g/cc)"),

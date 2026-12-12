@@ -123,10 +123,11 @@ zoom_reservoir = st.sidebar.checkbox("Zoom into Oficina Reservoir (520–850 ms)
 show_wells = st.sidebar.checkbox("Overlay Calibration Wells (Well-A & Well-B)", value=True)
 show_hz_well = st.sidebar.checkbox("Show Proposed Horizontal Drainhole", value=True)
 
-tab1, tab2, tab3 = st.tabs([
+tab1, tab2, tab3, tab4 = st.tabs([
     "1. 2D Seismic, AVO & Velocity Viewer",
     "2. Calibration Well Logs (LAS 2.0)",
     "3. Model Equations & Download Center"
+    "4. AVO Modelling "
 ])
 
 # ==========================================

@@ -11,7 +11,7 @@ from plotly.subplots import make_subplots
 
 st.set_page_config(
     page_title="Orinoco Heavy Oil Belt — 2D Seismic & AVO Model",
-    page_icon="🛢️",
+    page_icon="/main/Avo.ico",
     layout="wide",
 )
 

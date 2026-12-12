@@ -285,7 +285,7 @@ with tab4:
     if "reference_model" not in st.session_state:
         st.session_state["reference_model"] = None
     st.title("GeoAVO – Quantitative Interpretation")
-    st.subheader("AVO Modeling: Shuey versus Exact Zoeppritz")
+    st.subheader("AVO Modeling: Using Shuey Equation")
 
 # --------------------------------------------------
 # 1. INPUT ELASTIC PARAMETERS

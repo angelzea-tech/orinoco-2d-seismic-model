@@ -278,7 +278,12 @@ with tab3:
 # TAB 4: AVO MODELLING
 # ==========================================
 with tab4: 
+# ==========================================
+# STREAMLIT SESSION STATE INITIALIZATION
+# ==========================================
 
+    if "reference_model" not in st.session_state:
+        st.session_state["reference_model"] = None
     st.title("GeoAVO – Quantitative Interpretation")
     st.subheader("AVO Modeling: Shuey versus Exact Zoeppritz")
 
